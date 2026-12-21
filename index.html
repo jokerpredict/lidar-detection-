@@ -41,6 +41,7 @@ select{background:#0d131a;color:var(--ink);border:1px solid var(--line);border-r
 #coord{position:absolute;right:10px;bottom:28px;z-index:500;background:rgba(10,14,20,.85);padding:6px 10px;border-radius:6px;font-size:12px;pointer-events:none}
 #load{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:600;background:var(--acc);color:#fff;padding:6px 14px;border-radius:20px;font-size:13px;display:none}
 #ctl3d{position:absolute;right:8px;bottom:10px;z-index:5;display:grid;grid-template-columns:repeat(3,32px);gap:4px;opacity:.85}#ctl3d button{width:32px;height:32px;padding:0;border-radius:7px;border:1px solid var(--line);background:rgba(14,20,27,.9);color:var(--ink);font:600 14px/1 Inter,sans-serif;cursor:pointer;touch-action:manipulation}#ctl3d button:active{background:var(--acc)}#three canvas{touch-action:none}
+.leaflet-bottom.leaflet-left{bottom:50px}@media(max-width:760px){#coord{display:none!important}}#mix{position:absolute;left:12px;bottom:12px;z-index:800;background:rgba(14,20,27,.92);border:1px solid var(--line);border-radius:12px;padding:6px 10px;display:flex;align-items:center;gap:8px;font:600 12px Inter,sans-serif;color:var(--ink);width:min(300px,calc(100% - 140px))}#mix input{flex:1;margin:0;min-width:60px}#mix span{white-space:nowrap}
 #msg3d{position:absolute;left:12px;top:12px;z-index:5;background:rgba(10,14,20,.85);padding:8px 12px;border-radius:8px;font-size:13px;max-width:360px}
 .note{font-size:12.5px;color:var(--mut);margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
 .note p{margin:0 0 8px}
@@ -90,7 +91,7 @@ body.v3d .only3d{display:block}body.v3d .only2d{display:none}
 <p id="src"></p>
 </div>
 </aside>
-<div class="wrap"><button id="menuBtn" aria-label="Choisir la zone" aria-expanded="false">☰</button><nav id="menu"></nav><a id="viewBtn" href="#">Vue 2D</a><div id="map"></div><div id="three"><div id="msg3d">Chargement du relief 3D…</div><div id="ctl3d"><button data-a="tu" title="Incliner vers le haut" aria-label="Incliner vers le haut">⤒</button><button data-a="zi" title="Zoomer" aria-label="Zoomer">+</button><button data-a="td" title="Incliner vers le bas" aria-label="Incliner vers le bas">⤓</button><button data-a="rl" title="Tourner à gauche" aria-label="Tourner à gauche">↺</button><button data-a="re" title="Recentrer" aria-label="Recentrer la vue">⌂</button><button data-a="rr" title="Tourner à droite" aria-label="Tourner à droite">↻</button><button data-a="top" title="Vue du dessus" aria-label="Vue du dessus">◎</button><button data-a="zo" title="Dézoomer" aria-label="Dézoomer">−</button><button data-a="spin" title="Rotation automatique" aria-label="Rotation automatique">⟳</button></div></div><div id="coord" class="only2d">—</div><div id="load">Chargement…</div></div>
+<div class="wrap"><button id="menuBtn" aria-label="Choisir la zone" aria-expanded="false">☰</button><nav id="menu"></nav><a id="viewBtn" href="#">Vue 2D</a><div id="map"></div><div id="three"><div id="msg3d">Chargement du relief 3D…</div><div id="ctl3d"><button data-a="tu" title="Incliner vers le haut" aria-label="Incliner vers le haut">⤒</button><button data-a="zi" title="Zoomer" aria-label="Zoomer">+</button><button data-a="td" title="Incliner vers le bas" aria-label="Incliner vers le bas">⤓</button><button data-a="rl" title="Tourner à gauche" aria-label="Tourner à gauche">↺</button><button data-a="re" title="Recentrer" aria-label="Recentrer la vue">⌂</button><button data-a="rr" title="Tourner à droite" aria-label="Tourner à droite">↻</button><button data-a="top" title="Vue du dessus" aria-label="Vue du dessus">◎</button><button data-a="zo" title="Dézoomer" aria-label="Dézoomer">−</button><button data-a="spin" title="Rotation automatique" aria-label="Rotation automatique">⟳</button></div></div><div id="mix"><span>LIDAR</span><input id="mixr" type="range" min="0" max="100" value="0" aria-label="Mélange LIDAR / plan 2026"><span>Plan 2026</span></div><div id="coord" class="only2d">—</div><div id="load">Chargement…</div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
@@ -115,7 +116,9 @@ const map=L.map('map',{zoomSnap:0.25,zoomDelta:0.5,wheelPxPerZoomLevel:90,maxZoo
 L.control.scale({imperial:false}).addTo(map);
 const icon=c=>L.divIcon({className:'',html:`<div class="${c}"></div>`,iconSize:[14,14]});
 const poiLayer=L.layerGroup().addTo(map), pitLayer=L.layerGroup().addTo(map);
-let base=null,top=null;
+let base=null,top=null,plan=null; const PMAX=18;
+const Plan=L.GridLayer.extend({createTile(c,done){const img=document.createElement('img');img.alt='';const g=c.z<=16?'plan_zlo':'plan_z'+c.z;pack(g).then(P=>{const v=P[c.z+'/'+c.x+'/'+c.y];if(!v){done(null,img);return}img.onload=()=>done(null,img);img.onerror=()=>done(null,img);img.src='data:image/webp;base64,'+v;}).catch(()=>done(null,img));return img;}});
+function setPlan(){ if(plan) map.removeLayer(plan); plan=new Plan({maxNativeZoom:PMAX,minNativeZoom:13,maxZoom:24,bounds:L.latLngBounds(Z.bounds),keepBuffer:1}); plan.setOpacity($('mixr').value/100); plan.addTo(map); plan.setZIndex(5); }
 const mk=k=>new Lidar({k,maxNativeZoom:Z.nmax,minNativeZoom:Z.nmin,maxZoom:24,bounds:L.latLngBounds(Z.bounds),keepBuffer:1});
 function setBase(k){ if(base) map.removeLayer(base); base=mk(k).addTo(map); base.setZIndex(1);
  document.querySelectorAll('.lay').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===k))); try{localStorage.setItem('lidar_base_'+ZK,k)}catch(e){} }
@@ -130,7 +133,7 @@ function drawPits(){ pitLayer.clearLayers(); if(!CFG) return;
 function setZone(k){
  if(ZK===k) return; ZK=k; Z=ZONES[k]; gen++; const g=gen;
  packs={}; IDX=null; CFG=null; pending=0; busy(0);
- if(base){map.removeLayer(base);base=null} if(top){map.removeLayer(top);top=null} $('ov').value='';
+ if(base){map.removeLayer(base);base=null} if(top){map.removeLayer(top);top=null} if(plan){map.removeLayer(plan);plan=null} $('ov').value='';
  poiLayer.clearLayers(); pitLayer.clearLayers();
  $('ttl').textContent=Z.title; $('sub').textContent=Z.sub; $('src').textContent=Z.src;
  for(const grp of ['det','cmp']) $(grp).innerHTML=Z.layers.filter(l=>l[3]===grp).map(l=>`<button class="lay" data-k="${l[0]}" aria-pressed="false"><b>${esc(l[1])}</b><span>${esc(l[2])}</span></button>`).join('');
@@ -143,7 +146,7 @@ function setZone(k){
  document.querySelectorAll('#menu a').forEach(a=>a.setAttribute('aria-current',a.dataset.k===k?'page':'false'));
  drop3d();
  Promise.all([fetch(Z.dir+'index.json').then(r=>r.json()),fetch(Z.dir+'cfg.json').then(r=>r.json())]).then(([i,c])=>{ if(g!==gen) return; IDX=i;CFG=c;
-  let s='composite';try{s=localStorage.getItem('lidar_base_'+k)||s}catch(e){} if(!Z.layers.some(l=>l[0]===s))s='composite'; setBase(s); drawPits();
+  let s='composite';try{s=localStorage.getItem('lidar_base_'+k)||s}catch(e){} if(!Z.layers.some(l=>l[0]===s))s='composite'; setBase(s); setPlan(); drawPits();
  }).catch(()=>{load.style.display='block';load.textContent='Erreur de chargement des données'});
 }
 document.addEventListener('click',e=>{const b=e.target.closest('.lay');if(b)setBase(b.dataset.k)});
@@ -180,8 +183,10 @@ async function init3d(){
   const TL=new THREE.TextureLoader(); const tex=k=>{const t=TL.load(zz.dir+'tex_'+k+'.jpg',()=>{msg.style.display='none'});t.anisotropy=R.capabilities.getMaxAnisotropy();t.encoding=THREE.sRGBEncoding;return t};
   const mat=new THREE.MeshStandardMaterial({map:tex($('tex').value),roughness:1,metalness:0});
   const mesh=new THREE.Mesh(geo,mat); mesh.rotation.x=-Math.PI/2; mesh.scale.z=+$('ex').value; S.add(mesh);
+  const mv=$('mixr').value/100; const mat2=new THREE.MeshStandardMaterial({map:tex('plan'),roughness:1,metalness:0,transparent:true,opacity:mv,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+  const mesh2=new THREE.Mesh(geo,mat2); mesh2.rotation.x=-Math.PI/2; mesh2.scale.z=mesh.scale.z; mesh2.visible=mv>0; mesh2.renderOrder=1; S.add(mesh2);
   S.add(new THREE.HemisphereLight(0xffffff,0x334455,0.75)); const sun=new THREE.DirectionalLight(0xffffff,0.55); sun.position.set(-W,W,-D*0.5); S.add(sun);
-  Object.assign(me,{R,geo,mat,mesh,tex,C,O});
+  Object.assign(me,{R,geo,mat,mesh,mat2,mesh2,tex,C,O});
   let anim=null;
   const fly=(tp,tt,ms=450)=>{const p0=C.position.clone(),t0=O.target.clone(),t1=performance.now();anim=()=>{let k=Math.min(1,(performance.now()-t1)/ms);k=k<.5?2*k*k:1-(-2*k+2)**2/2;C.position.lerpVectors(p0,tp,k);O.target.lerpVectors(t0,tt,k);if(k>=1)anim=null;};};
   const orbit=(dTheta,dPhi,f)=>{const off=C.position.clone().sub(O.target);const sp=new THREE.Spherical().setFromVector3(off);sp.theta+=dTheta;sp.phi=Math.min(O.maxPolarAngle,Math.max(0.05,sp.phi+dPhi));sp.radius=Math.min(O.maxDistance,Math.max(O.minDistance,sp.radius*f));fly(new THREE.Vector3().setFromSpherical(sp).add(O.target),O.target.clone());};
@@ -204,7 +209,8 @@ async function init3d(){
 new ResizeObserver(()=>{if(T3&&T3.size)T3.size()}).observe($('three'));
 $('ctl3d').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&T3&&T3.act)T3.act(b.dataset.a)});
 $('tex').addEventListener('change',()=>{if(!T3||!T3.mat)return;$('msg3d').style.display='block';$('msg3d').textContent='Chargement de la texture…';T3.mat.map=T3.tex($('tex').value);T3.mat.needsUpdate=true});
-$('ex').addEventListener('input',()=>{$('exv').textContent='×'+fr($('ex').value);if(T3&&T3.mesh)T3.mesh.scale.z=+$('ex').value});
+$('ex').addEventListener('input',()=>{$('exv').textContent='×'+fr($('ex').value);if(T3&&T3.mesh){T3.mesh.scale.z=+$('ex').value;T3.mesh2.scale.z=+$('ex').value}});
+$('mixr').addEventListener('input',()=>{const v=$('mixr').value/100;if(plan)plan.setOpacity(v);if(T3&&T3.mat2){T3.mat2.opacity=v;T3.mesh2.visible=v>0}});
 
 // routing: #ciblee (3D par défaut), #ciblee-2d ...
 $('menu').innerHTML=ORDER.map(k=>`<a href="#${k}" data-k="${k}">${esc(ZONES[k].tab)}</a>`).join('');
